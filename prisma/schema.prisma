@@ -1,0 +1,223 @@
+// prisma/schema.prisma
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+enum Role {
+  pilot
+  operator
+  admin
+}
+
+enum MqttClientType {
+  DRONE
+  STATION
+}
+
+enum DroneStatus {
+  AVAILABLE
+  FLYING
+  CHARGING
+  MAINTENANCE
+  OFFLINE
+}
+
+enum StationStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+  ERROR
+}
+
+enum MissionStatus {
+  DRAFT
+  READY
+  SENT
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum DroneLocation {
+  STATION
+  AIR
+  UNKNOWN
+}
+
+enum StreamProtocol {
+  WEBRTC
+  RTMP
+}
+
+enum StreamStatus {
+  LIVE
+  OFFLINE
+  ERROR
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  DISPATCHED
+  COMPLETED
+  CANCELLED
+  DELAYED
+}
+
+model MqttClient {
+  id         String   @id @default(uuid())
+  username   String   @unique
+  passHash   String
+  enabled    Boolean  @default(true)
+  type       MqttClientType
+
+  droneId    String?  @unique
+  stationId  String?  @unique
+
+  drone      Drone?        @relation("DroneMqtt", fields: [droneId], references: [id])
+  station    DroneStation? @relation("StationMqtt", fields: [stationId], references: [id])
+
+  lastSeenAt DateTime?
+  createdAt  DateTime @default(now())
+}
+
+model User {
+
+  id              String    @id @default(uuid())
+  email           String    @unique
+  name            String
+  role            Role      @default(pilot)
+  passwordHash    String 
+
+  missions        Mission[] 
+  ownedDrones     Drone[]   
+
+  resetTokenHash  String?
+  emailVerified   Boolean   @default(false)
+
+  @@map("users")
+}
+
+model DroneStation {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  lat          Float
+  lng          Float
+  maxCapacity  Int      @default(2)
+  sensorData   Json?
+  status       StationStatus @default(ONLINE)
+
+  dockedDrones Drone[]
+  homeMissions Mission[]
+
+  stream       Stream?
+  mqttClient   MqttClient? @relation("StationMqtt")
+
+  @@map("drone_stations")
+}
+
+model Drone {
+  id               String   @id @default(uuid())
+  name             String?  @unique
+  serialNumber     String   @unique
+  model            String?
+  status           DroneStatus @default(AVAILABLE)
+  batteryLevel     Float    @default(100)
+  currentLocation  DroneLocation @default(STATION)
+
+  ownerId          String
+  owner            User     @relation(fields: [ownerId], references: [id])
+
+  currentStationId String?
+  currentStation   DroneStation? @relation(fields: [currentStationId], references: [id])
+
+  assignedMissions Mission[]
+  schedule         ScheduledFlight[]
+
+  streams         Stream[] 
+  activeStreamId  String?
+  mqttClient       MqttClient? @relation("DroneMqtt")
+
+  @@map("drones")
+}
+
+model Mission {
+  id                  String    @id @default(uuid())
+  name                String
+  description         String?
+  status              MissionStatus @default(DRAFT)
+
+  createdById         String
+  createdBy           User      @relation(fields: [createdById], references: [id])
+
+  assignedDroneId     String?
+  assignedDrone       Drone?    @relation(fields: [assignedDroneId], references: [id])
+
+  homeStationId       String?
+  homeStation         DroneStation? @relation(fields: [homeStationId], references: [id])
+  
+  fuelingStrategy     String?
+
+  missionData         Json      // missionData: { points: MissionPoint[] }
+  scheduledFlights ScheduledFlight[]
+  
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@map("missions")
+}
+
+model Stream {
+  id           String         @id @default(uuid())
+  name         String         
+  protocol     StreamProtocol @default(RTMP)
+  status       StreamStatus   @default(OFFLINE)
+  
+  url          String?
+  devicePath   String
+  
+  thumbnailUrl String?
+  
+  droneId      String?        
+  drone        Drone?         @relation(fields: [droneId], references: [id])
+  
+  stationId    String?        @unique
+  station      DroneStation?  @relation(fields: [stationId], references: [id])
+
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@map("streams")
+}
+
+model ScheduledFlight {
+  id          String   @id @default(uuid())
+  
+  startTime   DateTime
+  endTime     DateTime 
+
+  description String? 
+  
+  color       String   @default("#38bdf8") 
+
+  status      ScheduleStatus @default(SCHEDULED)
+
+  droneId     String
+  drone       Drone    @relation(fields: [droneId], references: [id])
+
+  missionId   String
+  mission     Mission  @relation(fields: [missionId], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("scheduled_flights")
+  
+  @@index([startTime, endTime])
+}

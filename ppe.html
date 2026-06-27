@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VMS Archive & Disk Load Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>Video Management System archive sizing and disk load calculation</h1>
+  </div>
+
+  <div class="grid">
+    <!-- Results (full width) -->
+    <div class="results">
+      <div class="results-header">
+        <div class="card-icon" style="background:var(--mag-dim);border-color:rgba(255,43,214,0.25);">📊</div>
+        <h2>Results & recommendations</h2>
+      </div>
+      <div class="kpi">
+        <div class="box"><div class="name">Write + playback</div><div class="val" id="kpi_bw">—</div></div>
+        <div class="box"><div class="name">Effective disk load</div><div class="val" id="kpi_load">—</div></div>
+        <div class="box"><div class="name">Required usable capacity</div><div class="val" id="kpi_usable">—</div></div>
+        <div class="box"><div class="name">Disk profile assumption</div><div class="val" id="kpi_profile" style="font-size:12px;word-break:break-word;">—</div></div>
+      </div>
+      <div id="out">Change parameters and press “CALCULATE”.</div>
+      <div class="btn-wrap"><button class="btn" id="btn">⚡&nbsp; Calculate</button></div>
+      <div id="tableWrap"></div>
+      <div class="header-badge" style="margin-top:14px">
+        <div class="badge-dot"></div>
+        This calculation is informational...
+      </div>
+    </div>
+
+    <div class="right-col">
+        <!-- Card 1 -->
+        <div class="card">
+      <div class="card-header">
+        <div class="card-icon">🎥</div>
+        <h2>Cameras & encoding</h2>
+        <span class="card-num">01</span>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>Number of cameras</label><input type="number" id="cams" value="32" min="1" step="1"></div>
+        <div class="field"><label>Recording hours per day</label><input type="number" id="hours" value="24" min="1" max="24" step="1"></div>
+        <div class="field"><label>Archive days</label><input type="number" id="days" value="30" min="1" step="1"></div>
+        <div class="field"><label>Video resolution</label><select id="res"></select></div>
+        <div class="field"><label>Frames per second (FPS)</label><input type="number" id="fps" value="15" min="1" max="60" step="1"></div>
+        <div class="field"><label>GOP (I-frame interval)</label><input type="number" id="gop" value="30" min="1" step="1"></div>
+
+        <div class="field"><label>Codec</label>
+          <select id="codec">
+            <option value="h264">H.264</option><option value="h265" selected>H.265</option>
+            <option value="h265p">H.265+</option><option value="av1">AV1</option>
+          </select>
+        </div>
+
+        <div class="field"><label>Scene activity</label>
+          <select id="activity">
+            <option value="low">Low</option><option value="med" selected>Medium</option><option value="high">High</option>
+          </select>
+        </div>
+
+        <div class="sec-div"><span>Bitrate</span></div>
+
+        <div class="field"><label>Bitrate mode</label>
+          <select id="brMode">
+            <option value="auto" selected>Auto (estimated)</option>
+            <option value="manual">Manual (Mbps)</option>
+          </select>
+        </div>
+        <div class="field"><label>Manual bitrate (Mbps)</label><input type="number" id="brManual" value="4" min="0.1" step="0.1"></div>
+      </div>
+
+      <div class="hint">Auto bitrate is estimated from resolution + FPS + codec + activity + GOP (approximation).</div>
+    </div>
+
+    <!-- Card 2 -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">📹</div>
+        <h2>Recording, motion & streams</h2>
+        <span class="card-num">02</span>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>Recording mode</label>
+          <select id="recordMode">
+            <option value="always" selected>Always</option>
+            <option value="motion">Motion</option>
+            <option value="motion_low">Motion + always Low-Res</option>
+          </select>
+        </div>
+
+        <div class="field"><label>Motion share (%)</label><input type="number" id="motionPct" value="100" min="0" max="100" step="1"></div>
+
+        <div class="field"><label>Stream mode</label>
+          <select id="streams">
+            <option value="hi" selected>Hi-Res only</option>
+            <option value="dual">Dual streams (Hi + Low)</option>
+            <option value="low">Low-Res only</option>
+          </select>
+        </div>
+
+        <div class="field"><label>Low bitrate factor</label><input type="number" id="lowFactor" value="0.20" min="0.05" max="0.60" step="0.01"></div>
+
+        <div class="sec-div"><span>Playback</span></div>
+
+        <div class="field"><label>Playback camera count</label><input type="number" id="playbackCams" value="4" min="0" step="1"></div>
+
+        <div class="field"><label>Playback speed</label>
+          <select id="pbSpeed">
+            <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option><option value="2">2×</option>
+            <option value="4">4×</option><option value="8">8×</option>
+            <option value="16">16×</option><option value="32">32×</option>
+          </select>
+        </div>
+
+        <div class="field" style="grid-column:1/-1"><label>Playback uses</label>
+          <select id="playbackStream">
+            <option value="hi" selected>Hi-Res (stream 1)</option>
+            <option value="low">Low-Res (stream 2)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="hint">Playback load = how many cameras are viewed in the archive simultaneously (additional read throughput).</div>
+    </div>
+
+    <!-- Card 3 -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">💾</div>
+        <h2>RAID & disk performance</h2>
+        <span class="card-num">03</span>
+      </div>
+
+      <div class="row">
+        <div class="field" style="grid-column:1/-1">
+          <label>RAID note</label>
+          <div style="padding:10px 12px;border:1px solid rgba(65,174,169,0.28);border-radius:10px;background:var(--input-bg);color:var(--muted);font-size:12px;line-height:1.5">
+            Calculator selects disk count assuming <b>JBOD</b>. If you plan RAID:
+            <b>RAID5</b> → +1 disk, <b>RAID6</b> → +2 disks, <b>RAID10</b> → ×2 disks (even count).
+          </div>
+        </div>
+
+        <div class="field"><label>Disk profile assumption</label>
+          <select id="diskPreset">
+            <option value="surv_hdd" selected>Surveillance HDD (typical)</option>
+            <option value="fast_hdd">Faster HDD (enterprise)</option>
+            <option value="ssd_sata">SSD SATA</option>
+            <option value="manual">Manual speeds</option>
+          </select>
+        </div>
+
+        <div class="sec-div"><span>Manual speeds</span></div>
+
+        <div class="field"><label>Write (MB/s)</label><input type="number" id="mbsWrite" value="180" min="10" step="10"></div>
+        <div class="field"><label>Read (MB/s)</label><input type="number" id="mbsRead" value="180" min="10" step="10"></div>
+        <div class="field"><label>Mixed mode (MB/s)</label><input type="number" id="mbsMixed" value="150" min="10" step="10"></div>
+        <div class="field"><label>Safe utilization (%)</label><input type="number" id="safePct" value="70" min="30" max="95" step="1"></div>
+      </div>
+
+      <div class="hint">“Mixed mode” is typically the most important for VMS (recording + playback at the same time).</div>
+    </div>
+    </div>
+    
+    
+
+    
+
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
